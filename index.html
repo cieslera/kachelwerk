@@ -75,6 +75,12 @@ h1 small{display:block;font-family:var(--body);font-weight:400;font-size:.78rem;
 .mini{display:grid;gap:2px}
 .mini i{width:var(--m);height:var(--m);border-radius:2px;position:relative}
 .mini i.tile::after{display:none}
+/* Relief-Stil: abgeschrägte Kante, leichter Verlauf, kein Glanzpunkt */
+:root[data-tile="relief"] .c.tile,:root[data-tile="relief"] .mini i.tile,:root[data-tile="relief"] #ghost i.tile{
+  background:linear-gradient(160deg,color-mix(in srgb,var(--col) 78%,#fff) 0%,var(--col) 45%,color-mix(in srgb,var(--col) 82%,#000) 100%);
+  box-shadow:inset 3px 3px 0 rgba(255,255,255,.28),inset -3px -3px 0 rgba(0,0,0,.22),0 1px 2px rgba(0,0,0,.18)}
+:root[data-tile="relief"] .mini i.tile{box-shadow:inset 2px 2px 0 rgba(255,255,255,.28),inset -2px -2px 0 rgba(0,0,0,.22)}
+:root[data-tile="relief"] .tile::after{display:none}
 #ghost{position:fixed;left:0;top:0;pointer-events:none;display:grid;z-index:20;will-change:transform}
 #ghost i{border-radius:3px;position:relative}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -105,6 +111,9 @@ details ul{padding-left:1.2em;margin:.5em 0 0}
 .bonus dt{font-weight:600;color:var(--ink);white-space:nowrap}
 .bonus dd{margin:0}
 .colors{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.styles{display:flex;align-items:center;gap:6px}
+.styles button{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1.5px var(--grout);padding:6px 12px;font-size:.82rem}
+.styles button[aria-pressed="true"]{background:var(--ink);color:var(--bg);box-shadow:none}
 .sw{width:28px;height:28px;padding:0;border-radius:50%;background:var(--sw);box-shadow:inset 0 2px 0 rgba(255,255,255,.3),inset 0 -2px 0 rgba(0,0,0,.18)}
 .sw.multi{background:conic-gradient(var(--g0) 0 60deg,var(--g1) 0 120deg,var(--g2) 0 180deg,var(--g3) 0 240deg,var(--g4) 0 300deg,var(--g5) 0)}
 .sw[aria-pressed="true"]{outline:2.5px solid var(--ink);outline-offset:2px}
@@ -149,6 +158,8 @@ details ul{padding-left:1.2em;margin:.5em 0 0}
   </div>
 
   <div class="colors" id="colors" role="group" aria-label="Farbe der Blöcke"><span class="lbl">Farbe</span></div>
+  <div class="styles" id="styles" role="group" aria-label="Aussehen der Blöcke"><span class="lbl">Fliesen</span>
+    <button type="button" data-s="relief">Relief</button><button type="button" data-s="glasur">Glasur</button></div>
 
   <details>
     <summary>So wird gespielt</summary>
@@ -405,6 +416,12 @@ lvEl.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)retur
 $('again').onclick=newGame;$('restart').onclick=newGame;
 window.addEventListener('resize',()=>renderTray());
 
+function applyStyle(){let v='relief';try{v=localStorage.getItem('kachelwerk-stil')||'relief'}catch(e){}
+  if(v!=='glasur')v='relief';document.documentElement.setAttribute('data-tile',v);
+  document.querySelectorAll('#styles button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.s===v)));}
+document.getElementById('styles').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  try{localStorage.setItem('kachelwerk-stil',b.dataset.s)}catch(err){}applyStyle();});
+applyStyle();
 applyColor();
 function start(data){
   if(data&&data.grid&&data.grid.length===N*N&&LEVELS[data.level]){S=data;level=S.level;S.best=Math.max(S.best||0,loadBest());render();}
