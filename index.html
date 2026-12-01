@@ -78,8 +78,8 @@ h1 small{display:block;font-family:var(--body);font-weight:400;font-size:.78rem;
 /* Relief-Stil: abgeschrägte Kante, leichter Verlauf, kein Glanzpunkt */
 :root[data-tile="relief"] .c.tile,:root[data-tile="relief"] .mini i.tile,:root[data-tile="relief"] #ghost i.tile{
   background:linear-gradient(160deg,color-mix(in srgb,var(--col) 78%,#fff) 0%,var(--col) 45%,color-mix(in srgb,var(--col) 82%,#000) 100%);
-  box-shadow:inset 3px 3px 0 rgba(255,255,255,.28),inset -3px -3px 0 rgba(0,0,0,.22),0 1px 2px rgba(0,0,0,.18)}
-:root[data-tile="relief"] .mini i.tile{box-shadow:inset 2px 2px 0 rgba(255,255,255,.28),inset -2px -2px 0 rgba(0,0,0,.22)}
+  box-shadow:inset 1.5px 1.5px 0 rgba(255,255,255,.45),inset -1.5px -1.5px 0 rgba(0,0,0,.35),0 1px 1px rgba(0,0,0,.15)}
+:root[data-tile="relief"] .mini i.tile{box-shadow:inset 1px 1px 0 rgba(255,255,255,.45),inset -1px -1px 0 rgba(0,0,0,.35)}
 :root[data-tile="relief"] .tile::after{display:none}
 #ghost{position:fixed;left:0;top:0;pointer-events:none;display:grid;z-index:20;will-change:transform}
 #ghost i{border-radius:3px;position:relative}
