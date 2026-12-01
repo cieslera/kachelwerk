@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;600&display=swap">
 <style>
-/* Layout: eine schmale Spalte – Kopf mit Punkten, glasiertes 9×9-Fliesenfeld, Ablage mit drei Teilen, Fußzeile mit Drehungen */
+/* Layout: eine schmale Spalte – Kopf mit Punkten, glasiertes 9×9-Fliesenfeld, Ablage mit drei Teilen, Fußzeile mit Serie */
 :root{
   --bg:#e6ecf2; --grout:#c3cfdc; --cell:#f7f9fc; --cell2:#edf2f8;
   --ink:#13233b; --muted:#5a6b82; --accent:#1f4fb5; --ok:#1d8a5a; --bad:#b3313f;
@@ -133,7 +133,7 @@ details ul{padding-left:1.2em;margin:.5em 0 0}
     </div>
   </header>
 
-  <div class="levels" id="levels" role="group" aria-label="Schwierigkeitsstufe"></div>
+  <div class="levels" id="levels" hidden></div>
 
   <div class="boardwrap">
     <div id="board" aria-label="Spielfeld 9 mal 9"></div>
@@ -147,10 +147,10 @@ details ul{padding-left:1.2em;margin:.5em 0 0}
 
   <div id="tray"></div>
 
-  <p class="hint" id="hint">Zieh ein Teil aufs Feld. Antippen dreht es, wenn du eine Drehung hast.</p>
+  <p class="hint" id="hint">Zieh ein Teil aufs Feld.</p>
 
   <div class="bar">
-    <div class="spins" title="Drehungen: Antippen eines Teils dreht es um 90°">
+    <div class="spins" hidden>
       <span class="lbl">Drehungen</span><span id="toks"></span>
     </div>
     <div class="combo" id="combo">Serie <b>0</b></div>
@@ -168,16 +168,8 @@ details ul{padding-left:1.2em;margin:.5em 0 0}
       <li>Eine volle Reihe, Spalte oder ein volles 3×3-Feld wird abgeräumt.</li>
       <li>Jede gelegte Fliese bringt 1 Punkt, jede abgeräumte Zone 18. Mehrere Zonen auf einmal geben Extrapunkte.</li>
       <li><b>Serie:</b> Räumst du mit mehreren Zügen nacheinander ab, steigt der Multiplikator.</li>
-      <li><b>Drehungen:</b> Antippen eines Teils dreht es um 90°. Wie viele Drehungen du hast, hängt von der Stufe ab:
-        <ul>
-          <li><b>Anfänger:</b> unbegrenzt drehen.</li>
-          <li><b>Fortgeschritten:</b> Start mit 3, jede Räumung gibt eine neue, höchstens 5.</li>
-          <li><b>Profi:</b> Start mit 1, nur Räumungen von 2+ Zonen auf einmal geben eine neue, höchstens 3.</li>
-          <li><b>Experte:</b> keine Drehungen. Die Teile kommen, wie sie kommen.</li>
-        </ul></li>
-      <li>Jede Stufe hat ihren eigenen Rekord. Wechselst du die Stufe, beginnt ein neues Spiel.</li>
-      <li>Das Spiel läuft auch ohne Internet. Rekorde und das laufende Spiel werden auf diesem Gerät gespeichert.</li>
       <li>Das Spiel endet, wenn keines der übrigen Teile mehr passt.</li>
+      <li>Das Spiel läuft auch ohne Internet. Rekorde und das laufende Spiel werden auf diesem Gerät gespeichert.</li>
     </ul>
   </details>
 
@@ -203,7 +195,7 @@ const LEVELS={
   profi:{name:'Profi',sub:'1 bis 3',start:1,max:3,earnAt:2},
   exp:{name:'Experte',sub:'kein Drehen',start:0,max:0,earnAt:0}
 };
-let level=(()=>{try{const v=localStorage.getItem('kachelwerk-level');return LEVELS[v]?v:'profi'}catch(e){return'profi'}})();
+let level='exp'; // Stufen abgeschaltet: immer ohne Drehen
 const LV=()=>LEVELS[S&&S.level||level];
 const hasSpin=()=>LV().unlimited||S.spins>0;
 const SHAPES=[
@@ -343,7 +335,7 @@ function afterMove(){
 function rotatePiece(idx){
   const p=S.pieces[idx];if(!p||S.over)return;
   const L=LV();
-  if(!L.unlimited&&!L.max){hint('Auf der Stufe Experte gibt es keine Drehungen.',true);return;}
+  if(!L.unlimited&&!L.max){hint('Zieh das Teil aufs Feld.');return;}
   if(!hasSpin()){hint('Keine Drehung übrig. '+(L.earnAt>1?'Räum 2 Zonen auf einmal ab, um eine zu bekommen.':'Räum eine Zone ab, um eine zu bekommen.'),true);return;}
   const r=rot(p.cells);if(JSON.stringify(r)===JSON.stringify(p.cells)){hint('Dieses Teil sieht gedreht gleich aus.');return;}
   p.cells=r;
@@ -403,7 +395,7 @@ function keep(){try{localStorage.setItem('kachelwerk-spiel',JSON.stringify(S.ove
 function newGame(){pendingLevel=null;S=fresh();S.best=loadBest();keep();
   const L=LEVELS[level];
   hint(L.unlimited?'Anfänger: Zieh ein Teil aufs Feld. Antippen dreht es, so oft du willst.':
-       !L.max?'Experte: Keine Drehungen. Die Teile kommen, wie sie kommen.':
+       !L.max?'Zieh ein Teil aufs Feld.':
        'Zieh ein Teil aufs Feld. Antippen dreht es, solange du Drehungen hast.');render();}
 const lvEl=$('levels');
 for(const[k,L]of Object.entries(LEVELS)){const b=document.createElement('button');b.dataset.l=k;b.id='lv-'+k;
@@ -424,7 +416,7 @@ document.getElementById('styles').addEventListener('click',e=>{const b=e.target.
 applyStyle();
 applyColor();
 function start(data){
-  if(data&&data.grid&&data.grid.length===N*N&&LEVELS[data.level]){S=data;level=S.level;S.best=Math.max(S.best||0,loadBest());render();}
+  if(data&&data.grid&&data.grid.length===N*N&&data.level===level){S=data;level=S.level;S.best=Math.max(S.best||0,loadBest());render();}
   else newGame();
 }
 let saved=null;try{saved=JSON.parse(localStorage.getItem('kachelwerk-spiel')||'null')}catch(e){}
