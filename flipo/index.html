@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<title>Flipo – Lass uns spielen</title>
+<style>
+:root{
+  --bg:#14213d;--panel:rgba(255,255,255,.06);--line:rgba(255,255,255,.12);
+  --ink:#f4f1ea;--muted:#9fb0d0;--accent:#ffb703;
+  --neg:#7b5cd6;--zero:#2a9d8f;--low:#4caf72;--mid:#e9a23b;--high:#e05d5d;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);
+  background:radial-gradient(circle at 50% -10%,#2b4a85,#14213d 65%) fixed;min-height:100vh}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:12px 18px;font-weight:600;
+  background:var(--accent);color:#1b1b1b}
+button.sec{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.4;cursor:default}
+input{font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);
+  background:rgba(0,0,0,.25);color:var(--ink);width:100%}
+.wrap{max-width:720px;margin:0 auto;padding:16px 12px 40px}
+.brand{text-align:center;margin:18px 0 8px}
+.brand small{display:block;color:var(--muted);letter-spacing:.2em;text-transform:uppercase;font-size:12px}
+.brand h1{margin:4px 0 0;font-size:40px;letter-spacing:-.02em}
+.brand h1 b{color:var(--accent)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{flex:1}
+.muted{color:var(--muted);font-size:14px}
+.err{color:#ffb4b4;min-height:1.2em;margin-top:8px;font-size:14px}
+details summary{cursor:pointer;font-weight:600}
+details li{margin:4px 0;color:#dfe6f3;font-size:14px}
+
+/* Lobby */
+.code{font-size:44px;font-weight:800;letter-spacing:.18em;text-align:center;color:var(--accent);margin:6px 0}
+.plist{list-style:none;padding:0;margin:10px 0}
+.plist li{padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.2);margin:6px 0;display:flex;justify-content:space-between}
+
+/* Tisch */
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.topbar button{padding:8px 12px;font-size:13px}
+.opps{display:flex;gap:8px;overflow-x:auto;padding:10px 2px 6px;scrollbar-width:thin}
+.opp{flex:0 0 auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px;min-width:118px}
+.opp.turn,.me.turn{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,183,3,.35)}
+.opp .nm{font-size:13px;font-weight:600;display:flex;justify-content:space-between;gap:6px;margin-bottom:6px}
+.opp .nm span:first-child{max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4caf72;margin-right:4px}
+.dot.off{background:#888}
+.sub{font-size:12px;color:var(--muted);margin-top:5px;display:flex;justify-content:space-between}
+.grid{display:grid;grid-template-columns:repeat(4,auto);gap:4px;justify-content:center}
+.me .grid{gap:8px}
+
+.center{display:flex;justify-content:center;align-items:flex-end;gap:18px;margin:14px 0 6px}
+.pile{text-align:center;font-size:12px;color:var(--muted)}
+.pile .card{margin:0 auto 4px}
+.status{text-align:center;min-height:2.6em;margin:6px 4px 10px;font-weight:600}
+.msg{text-align:center;color:var(--muted);font-size:13px;min-height:1.3em}
+.me{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px}
+.me .nm{display:flex;justify-content:space-between;font-weight:600;margin-bottom:10px}
+
+/* Karten */
+.card{position:relative;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  font-weight:800;user-select:none;transition:transform .12s, box-shadow .12s}
+.card.mini{width:22px;height:31px;font-size:12px;border-radius:5px}
+.card.big{width:min(19vw,78px);height:min(27vw,110px);font-size:min(8vw,34px);border-radius:10px}
+.card.mid{width:62px;height:88px;font-size:28px;border-radius:10px}
+.card.back{background:
+   repeating-linear-gradient(45deg,rgba(255,255,255,.08) 0 6px,transparent 6px 12px),
+   linear-gradient(160deg,#3a5ba0,#22396b);border:2px solid rgba(255,255,255,.35)}
+.card.back::after{content:"✦";color:rgba(255,255,255,.55);font-size:.7em}
+.card.mini.back::after{font-size:10px}
+.card.face{color:#fff;border:2px solid rgba(255,255,255,.75);text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.card.face.neg{background:linear-gradient(160deg,#9a7cf0,var(--neg))}
+.card.face.zero{background:linear-gradient(160deg,#45c2b3,var(--zero))}
+.card.face.low{background:linear-gradient(160deg,#6fd08f,var(--low))}
+.card.face.med{background:linear-gradient(160deg,#f6c063,var(--mid));color:#3a2600;text-shadow:none}
+.card.face.high{background:linear-gradient(160deg,#f08080,var(--high))}
+.card.gone{border:2px dashed rgba(255,255,255,.18);background:transparent}
+.card.empty{border:2px dashed rgba(255,255,255,.25);background:transparent;color:var(--muted);font-size:12px;font-weight:500}
+.card .c{position:absolute;font-size:11px;font-weight:700}
+.card .c.tl{top:4px;left:6px}.card .c.br{bottom:4px;right:6px;transform:rotate(180deg)}
+.card.click{cursor:pointer;box-shadow:0 0 0 3px var(--accent);animation:pulse 1.4s infinite}
+.card.click:active{transform:scale(.95)}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(255,183,3,.45)}}
+.drawn .card{transform:rotate(-4deg)}
+
+/* Overlay */
+.ov{position:fixed;inset:0;background:rgba(5,10,25,.75);display:flex;align-items:center;justify-content:center;padding:16px;z-index:10}
+.ov .box{background:#1d2d50;max-width:520px;width:100%;max-height:90vh;overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+.win{color:var(--accent);font-weight:800}
+.dbl{color:#ffb4b4;font-size:12px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000c;color:#fff;
+  padding:10px 16px;border-radius:12px;font-size:14px;z-index:20;max-width:90vw;text-align:center}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div id="toast" class="toast hidden"></div>
+
+<!-- Spiellogik (ohne Oberfläche) -->
+<script id="logic">
+const Game = (() => {
+  function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+  function newDeck(){
+    const d=[];
+    for(let i=0;i<5;i++)d.push(-2);
+    for(let i=0;i<10;i++)d.push(-1);
+    for(let i=0;i<15;i++)d.push(0);
+    for(let v=1;v<=12;v++)for(let i=0;i<10;i++)d.push(v);
+    return shuffle(d); // 150 Karten
+  }
+  const fmt=v=>String(v);
+  const upCount=p=>p.cards.filter(k=>k.up&&!k.gone).length;
+  const visibleSum=p=>p.cards.reduce((s,c)=>s+(c.up&&!c.gone?c.v:0),0);
+
+  function create(){return {phase:'lobby',players:[],round:0,deck:[],discard:[],current:0,
+    stage:'choose',drawn:null,endedBy:null,starter:null,msg:'',lastRound:null};}
+
+  function join(G,pid,name){
+    const ex=G.players.find(p=>p.pid===pid);
+    if(ex){ex.online=true; if(name&&G.phase==='lobby')ex.name=name; return null;}
+    if(G.phase!=='lobby')return 'Das Spiel läuft schon – warte auf die nächste Partie.';
+    if(G.players.length>=8)return 'Der Raum ist voll (max. 8 Spieler).';
+    G.players.push({pid,name:name||'Spieler',online:true,cards:[],total:0,rounds:[]});
+    return null;
+  }
+  function leave(G,pid){
+    const i=G.players.findIndex(p=>p.pid===pid);
+    if(i<0)return;
+    if(G.phase==='lobby'&&i>0)G.players.splice(i,1); else G.players[i].online=false;
+  }
+
+  function deal(G){
+    G.deck=newDeck();G.discard=[];
+    G.players.forEach(p=>{p.cards=[];for(let i=0;i<12;i++)p.cards.push({v:G.deck.pop(),up:false,gone:false});});
+    G.discard.push(G.deck.pop());
+    G.phase='setup';G.stage='choose';G.drawn=null;G.endedBy=null;G.round++;G.lastRound=null;
+    G.msg='Neue Runde: Jeder deckt zwei Karten auf.';
+  }
+  function drawCard(G){
+    if(!G.deck.length){const top=G.discard.pop();G.deck=shuffle(G.discard);G.discard=top===undefined?[]:[top];}
+    if(!G.deck.length)G.deck=newDeck();
+    return G.deck.pop();
+  }
+  // Spalte (oben/mitte/unten) mit drei gleichen offenen Karten verschwindet
+  function checkColumns(G,pi){
+    const p=G.players[pi];let n=0;
+    for(let c=0;c<4;c++){
+      const col=[c,c+4,c+8].map(i=>p.cards[i]);
+      if(col.every(k=>k.up&&!k.gone)&&col.every(k=>k.v===col[0].v)){
+        col.forEach(k=>{k.gone=true;G.discard.push(k.v);});n++;
+      }
+    }
+    return n;
+  }
+  function endTurn(G){
+    const n=G.players.length,p=G.players[G.current];
+    if(checkColumns(G,G.current))G.msg+=' Eine Dreier-Spalte fliegt raus!';
+    if(G.endedBy===null&&p.cards.every(k=>k.up||k.gone)){
+      G.endedBy=G.current;G.msg+=` ${p.name} hat alles aufgedeckt – jeder ist noch einmal dran!`;
+    }
+    G.stage='choose';G.drawn=null;
+    const next=(G.current+1)%n;
+    if(G.endedBy!==null&&next===G.endedBy){endRound(G);return;}
+    G.current=next;
+  }
+  function endRound(G){
+    G.players.forEach(p=>p.cards.forEach(c=>{if(!c.gone)c.up=true;}));
+    G.players.forEach((p,i)=>checkColumns(G,i));
+    const scores=G.players.map(p=>p.cards.reduce((s,c)=>s+(c.gone?0:c.v),0));
+    const e=G.endedBy;let doubled=false;
+    if(scores[e]>0&&scores.some((s,i)=>i!==e&&s<=scores[e])){scores[e]*=2;doubled=true;}
+    G.players.forEach((p,i)=>{p.rounds.push(scores[i]);p.total+=scores[i];});
+    G.lastRound={scores,ender:e,doubled};
+    G.phase=G.players.some(p=>p.total>=100)?'gameOver':'roundEnd';
+    G.msg='Runde vorbei!';
+  }
+  function resetTotals(G){G.players.forEach(p=>{p.total=0;p.rounds=[];});G.round=0;G.starter=null;}
+
+  function act(G,pi,a){
+    const p=G.players[pi];if(!p)return 'Unbekannter Spieler.';
+    const n=G.players.length;
+    if(a.type==='start'){
+      if(pi!==0)return 'Nur der Gastgeber kann starten.';
+      if(G.phase!=='lobby')return 'Das Spiel läuft schon.';
+      if(n<2)return 'Mindestens 2 Spieler nötig.';
+      resetTotals(G);deal(G);return null;
+    }
+    if(a.type==='next'){
+      if(pi!==0)return 'Nur der Gastgeber kann weitermachen.';
+      if(G.phase!=='roundEnd')return 'Gerade nicht möglich.';
+      G.starter=G.lastRound.ender;deal(G);return null;
+    }
+    if(a.type==='restart'){
+      if(pi!==0)return 'Nur der Gastgeber kann neu starten.';
+      if(G.phase!=='gameOver')return 'Gerade nicht möglich.';
+      resetTotals(G);deal(G);return null;
+    }
+    if(G.phase==='setup'){
+      if(a.type!=='flip')return 'Erst zwei Karten aufdecken.';
+      const c=p.cards[a.idx];
+      if(!c||c.up)return 'Diese Karte ist schon offen.';
+      if(upCount(p)>=2)return 'Du hast schon zwei Karten aufgedeckt.';
+      c.up=true;
+      if(G.players.every(q=>upCount(q)===2)){
+        let s=G.starter;
+        if(s===null||s===undefined||s>=n){
+          let best=-Infinity;G.players.forEach((q,i)=>{const v=visibleSum(q);if(v>best){best=v;s=i;}});
+          G.msg=`${G.players[s].name} hat die höchste Summe und beginnt.`;
+        } else G.msg=`${G.players[s].name} hat die letzte Runde beendet und beginnt.`;
+        G.phase='play';G.current=s;G.stage='choose';
+      }
+      return null;
+    }
+    if(G.phase!=='play')return 'Gerade nicht möglich.';
+    if(pi!==G.current)return 'Du bist gerade nicht dran.';
+    switch(a.type){
+      case 'draw':
+        if(G.stage!=='choose')return 'Du hast schon eine Karte.';
+        G.drawn=drawCard(G);G.stage='drawn';G.msg=`${p.name} zieht vom Stapel.`;return null;
+      case 'take':
+        if(G.stage!=='choose')return 'Du hast schon eine Karte.';
+        if(!G.discard.length)return 'Der Ablagestapel ist leer.';
+        G.drawn=G.discard.pop();G.stage='taken';G.msg=`${p.name} nimmt die ${fmt(G.drawn)} vom Ablagestapel.`;return null;
+      case 'swap':{
+        if(G.stage!=='drawn'&&G.stage!=='taken')return 'Ziehe zuerst eine Karte.';
+        const c=p.cards[a.idx];if(!c||c.gone)return 'Diese Karte geht nicht.';
+        const old=c.v,wasUp=c.up;c.v=G.drawn;c.up=true;G.discard.push(old);
+        G.msg=`${p.name} legt die ${fmt(G.drawn)} hin und wirft ${wasUp?'die':'eine verdeckte'} ${fmt(old)} ab.`;
+        G.drawn=null;endTurn(G);return null;
+      }
+      case 'discard':
+        if(G.stage!=='drawn')return 'Eine Karte vom Ablagestapel musst du tauschen.';
+        G.discard.push(G.drawn);G.msg=`${p.name} wirft die ${fmt(G.drawn)} ab.`;G.drawn=null;
+        if(p.cards.some(k=>!k.up&&!k.gone))G.stage='mustFlip'; else endTurn(G);
+        return null;
+      case 'flip':{
+        if(G.stage!=='mustFlip')return 'Gerade nicht möglich.';
+        const c=p.cards[a.idx];if(!c||c.up||c.gone)return 'Wähle eine verdeckte Karte.';
+        c.up=true;G.msg+=` Deckt eine ${fmt(c.v)} auf.`;endTurn(G);return null;
+      }
+    }
+    return 'Unbekannte Aktion.';
+  }
+
+  function viewFor(G,pi){
+    const all=G.phase==='roundEnd'||G.phase==='gameOver';
+    return {phase:G.phase,round:G.round,current:G.current,stage:G.stage,drawn:G.drawn,endedBy:G.endedBy,
+      msg:G.msg,deckCount:G.deck.length,discardTop:G.discard.length?G.discard[G.discard.length-1]:null,
+      lastRound:G.lastRound,you:pi,
+      players:G.players.map(q=>({name:q.name,online:q.online,total:q.total,rounds:q.rounds,
+        cards:q.cards.map(c=>c.gone?{g:1}:(c.up||all)?{u:1,v:c.v}:{})}))};
+  }
+  return {create,join,leave,act,viewFor,visibleSum,_newDeck:newDeck};
+})();
+if(typeof module!=='undefined')module.exports=Game;
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const PREFIX='lassunsspielen-flipo-';
+const app=document.getElementById('app');
+function store(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
+// Spieler-ID pro Browser-Tab: übersteht ein Neuladen, zwei Tabs = zwei Spieler
+let pid=null;try{pid=sessionStorage.getItem('lus_pid')}catch(e){}
+if(!pid){pid=Math.random().toString(36).slice(2)+Date.now().toString(36);try{sessionStorage.setItem('lus_pid',pid)}catch(e){}}
+
+let peer=null,isHost=false,G=null,conns=new Map(),hostConn=null,view=null,roomCode='',showScores=false,startErr='',hideRound=null;
+
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.remove('hidden');
+  clearTimeout(toast._t);toast._t=setTimeout(()=>t.classList.add('hidden'),2800);}
+function genCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<4;i++)s+=A[Math.floor(Math.random()*A.length)];return s;}
+function colorCls(v){return v<0?'neg':v===0?'zero':v<=4?'low':v<=8?'med':'high';}
+function cardEl(c,size){
+  const d=el('div','card '+size);
+  if(!c){d.classList.add('empty');return d;}
+  if(c.g){d.classList.add('gone');return d;}
+  if(c.u){d.classList.add('face',colorCls(c.v));d.appendChild(el('span','',String(c.v)));
+    if(size==='big'||size==='mid'){d.appendChild(el('span','c tl',String(c.v)));d.appendChild(el('span','c br',String(c.v)));}}
+  else d.classList.add('back');
+  return d;
+}
+function myName(){return (document.getElementById('name')?.value||load('lus_name')||'').trim().slice(0,16);}
+
+/* ---------- Netzwerk ---------- */
+function createRoom(){
+  const name=myName();if(!name){startErr='Bitte gib deinen Namen ein.';render();return;}
+  store('lus_name',name);roomCode=genCode();startErr='Raum wird erstellt …';render();
+  peer=new Peer(PREFIX+roomCode);
+  peer.on('open',()=>{
+    isHost=true;G=Game.create();Game.join(G,pid,name);
+    history.replaceState(null,'','?raum='+roomCode);publish();
+  });
+  peer.on('connection',onConn);
+  peer.on('disconnected',()=>{try{peer.reconnect()}catch(e){}});
+  peer.on('error',e=>{
+    if(e.type==='unavailable-id'&&!G){peer.destroy();createRoom();return;}
+    if(!G){startErr='Verbindung fehlgeschlagen ('+e.type+'). Bitte später erneut versuchen.';render();}
+    else toast('Netzwerkfehler: '+e.type);
+  });
+}
+function onConn(conn){
+  conn.on('data',d=>{
+    if(!d||typeof d!=='object')return;
+    if(d.t==='join'){
+      const r=Game.join(G,String(d.pid||''),String(d.name||'').slice(0,16));
+      if(r){conn.send({t:'err',m:r,fatal:true});setTimeout(()=>conn.close(),600);return;}
+      conn._pid=String(d.pid);const old=conns.get(conn._pid);
+      if(old&&old!==conn){try{old.close()}catch(e){}}
+      conns.set(conn._pid,conn);publish();
+    } else if(d.t==='act'&&conn._pid){
+      const pi=G.players.findIndex(p=>p.pid===conn._pid);if(pi<0)return;
+      const err=Game.act(G,pi,d.a||{});if(err)conn.send({t:'err',m:err});
+      publish();
+    }
+  });
+  conn.on('close',()=>{
+    if(conn._pid&&conns.get(conn._pid)===conn){conns.delete(conn._pid);Game.leave(G,conn._pid);publish();}
+  });
+}
+function publish(){
+  view=Game.viewFor(G,0);render();
+  G.players.forEach((p,i)=>{if(i===0)return;const c=conns.get(p.pid);if(c&&c.open)c.send({t:'state',v:Game.viewFor(G,i)});});
+}
+function joinRoom(){
+  const name=myName();if(!name){startErr='Bitte gib deinen Namen ein.';render();return;}
+  const code=(document.getElementById('code')?.value||roomCode||'').trim().toUpperCase();
+  if(code.length<4){startErr='Bitte gib den Raumcode ein.';render();return;}
+  store('lus_name',name);roomCode=code;startErr='Verbinde …';render();
+  if(peer){try{peer.destroy()}catch(e){}}
+  peer=new Peer();
+  peer.on('open',()=>{
+    hostConn=peer.connect(PREFIX+roomCode,{reliable:true});
+    hostConn.on('open',()=>{hostConn.send({t:'join',pid,name});history.replaceState(null,'','?raum='+roomCode);});
+    hostConn.on('data',d=>{
+      if(d.t==='state'){view=d.v;startErr='';render();}
+      else if(d.t==='err'){toast(d.m);if(d.fatal){view=null;startErr=d.m;render();}}
+    });
+    hostConn.on('close',()=>{if(view){view.lost=true;render();}});
+  });
+  peer.on('error',e=>{
+    startErr=e.type==='peer-unavailable'?`Raum ${roomCode} nicht gefunden. Ist der Gastgeber noch online?`:'Verbindungsfehler ('+e.type+').';
+    if(view){view.lost=true;}render();
+  });
+}
+function send(a){
+  if(isHost){const err=Game.act(G,0,a);if(err)toast(err);publish();}
+  else if(hostConn&&hostConn.open)hostConn.send({t:'act',a});
+  else toast('Keine Verbindung zum Gastgeber.');
+}
+function shareLink(){
+  const url=location.origin+location.pathname+'?raum='+roomCode;
+  if(navigator.share){navigator.share({title:'Flipo',text:'Spiel Flipo mit mir! Raumcode '+roomCode,url}).catch(()=>{});}
+  else if(navigator.clipboard){navigator.clipboard.writeText(url).then(()=>toast('Link kopiert'));}
+  else prompt('Link kopieren:',url);
+}
+
+/* ---------- Oberfläche ---------- */
+function render(){
+  app.innerHTML='';
+  if(!view){renderStart();return;}
+  if(view.phase==='lobby'){renderLobby();return;}
+  renderTable();
+}
+function brand(){const b=el('div','brand');b.appendChild(el('small','','Lass uns spielen'));
+  const h=el('h1');h.innerHTML='Fli<b>po</b>';b.appendChild(h);return b;}
+
+function renderStart(){
+  app.appendChild(brand());
+  const param=new URLSearchParams(location.search).get('raum');
+  const box=el('div','box');
+  box.appendChild(el('div','muted','Dein Name'));
+  const n=el('input');n.id='name';n.maxLength=16;n.placeholder='z. B. Ralf';n.value=load('lus_name')||'';
+  box.appendChild(n);
+  const r1=el('div','row');r1.style.marginTop='14px';
+  const code=el('input');code.id='code';code.maxLength=4;code.placeholder='Code';code.style.textTransform='uppercase';
+  code.value=(param||roomCode||'').toUpperCase();
+  const jb=el('button','','Beitreten');jb.onclick=joinRoom;
+  r1.appendChild(code);r1.appendChild(jb);
+  const cb=el('button','sec','Neues Spiel erstellen');cb.style.width='100%';cb.style.marginTop='10px';cb.onclick=createRoom;
+  if(param){box.appendChild(r1);box.appendChild(cb);} else {cb.className='';box.appendChild(cb);
+    box.appendChild(el('div','muted','oder einem Spiel beitreten:')).style.marginTop='14px';box.appendChild(r1);
+    jb.className='sec';}
+  box.appendChild(el('div','err',startErr));
+  app.appendChild(box);
+  app.appendChild(rulesBox());
+}
+function rulesBox(){
+  const d=el('details','box');d.appendChild(el('summary','','Spielregeln'));
+  const ul=el('ul');[
+    'Ziel: am Ende möglichst wenige Punkte. Karten gehen von −2 bis 12.',
+    'Jeder hat 12 verdeckte Karten (4 Spalten × 3 Reihen) und deckt zu Beginn zwei davon auf.',
+    'Wer dran ist, zieht vom Stapel oder nimmt die oberste Karte vom Ablagestapel.',
+    'Eine Karte vom Ablagestapel muss gegen eine eigene Karte getauscht werden.',
+    'Eine gezogene Karte darf man tauschen – oder abwerfen und dafür eine eigene verdeckte Karte aufdecken.',
+    'Drei gleiche offene Karten in einer Spalte fliegen raus.',
+    'Hat jemand alle Karten offen, ist jeder andere noch einmal dran. Dann wird gezählt.',
+    'Wer die Runde beendet hat, aber nicht allein die wenigsten Punkte hat, bekommt seine Punkte doppelt (wenn sie positiv sind).',
+    'Erreicht jemand 100 Punkte, ist Schluss – die niedrigste Gesamtpunktzahl gewinnt.'
+  ].forEach(t=>ul.appendChild(el('li','',t)));
+  d.appendChild(ul);return d;
+}
+function renderLobby(){
+  app.appendChild(brand());
+  const box=el('div','box');
+  box.appendChild(el('div','muted','Raumcode'));
+  box.appendChild(el('div','code',roomCode));
+  const sb=el('button','sec','Einladungslink teilen');sb.style.width='100%';sb.onclick=shareLink;box.appendChild(sb);
+  const ul=el('ul','plist');
+  view.players.forEach((p,i)=>{const li=el('li');li.appendChild(el('span','',p.name+(i===view.you?' (du)':'')));
+    li.appendChild(el('span','muted',i===0?'Gastgeber':(p.online?'bereit':'offline')));ul.appendChild(li);});
+  box.appendChild(el('div','muted',`${view.players.length} von 8 Spielern`)).style.marginTop='14px';
+  box.appendChild(ul);
+  if(isHost){const b=el('button','','Spiel starten');b.style.width='100%';b.disabled=view.players.length<2;
+    b.onclick=()=>send({type:'start'});box.appendChild(b);
+    if(view.players.length<2)box.appendChild(el('div','muted','Warte auf mindestens einen Mitspieler …')).style.marginTop='8px';}
+  else box.appendChild(el('div','muted','Warte, bis der Gastgeber das Spiel startet …'));
+  if(view.lost)box.appendChild(el('div','err','Verbindung zum Gastgeber verloren.'));
+  app.appendChild(box);
+  app.appendChild(rulesBox());
+}
+
+function renderTable(){
+  const v=view,me=v.players[v.you],myTurn=v.phase==='play'&&v.current===v.you;
+  // Kopfzeile
+  const top=el('div','topbar');
+  top.appendChild(el('div','',`Runde ${v.round} · Raum ${roomCode}`));
+  const sc=el('button','sec','Punkte');sc.onclick=()=>{showScores=true;render();};top.appendChild(sc);
+  app.appendChild(top);
+  if(v.lost){const e=el('div','box');e.appendChild(el('div','err','Verbindung zum Gastgeber verloren.'));
+    const rb=el('button','','Neu verbinden');rb.onclick=joinRoom;e.appendChild(rb);app.appendChild(e);}
+
+  // Mitspieler
+  const opps=el('div','opps');
+  v.players.forEach((p,i)=>{if(i===v.you)return;
+    const o=el('div','opp'+(v.phase==='play'&&v.current===i?' turn':''));
+    const nm=el('div','nm');const s1=el('span');const dot=el('span','dot'+(p.online?'':' off'));s1.appendChild(dot);
+    s1.appendChild(document.createTextNode(p.name));nm.appendChild(s1);
+    if(v.endedBy===i)nm.appendChild(el('span','','🏁'));o.appendChild(nm);
+    const g=el('div','grid');p.cards.forEach(c=>g.appendChild(cardEl(c,'mini')));o.appendChild(g);
+    const sub=el('div','sub');sub.appendChild(el('span','','sichtbar '+sumVisible(p)));sub.appendChild(el('span','','Σ '+p.total));
+    o.appendChild(sub);opps.appendChild(o);});
+  app.appendChild(opps);
+
+  // Mitte: Stapel, Ablage, gezogene Karte
+  const ctr=el('div','center');
+  const deck=el('div','pile');const dc=cardEl({},'mid');
+  if(myTurn&&v.stage==='choose'){dc.classList.add('click');dc.onclick=()=>send({type:'draw'});}
+  deck.appendChild(dc);deck.appendChild(el('div','',`Stapel (${v.deckCount})`));ctr.appendChild(deck);
+  const dis=el('div','pile');const tc=cardEl(v.discardTop===null?null:{u:1,v:v.discardTop},'mid');
+  if(myTurn&&(v.stage==='choose'&&v.discardTop!==null||v.stage==='drawn')){tc.classList.add('click');
+    tc.onclick=()=>send({type:v.stage==='choose'?'take':'discard'});}
+  if(v.discardTop===null)tc.textContent=myTurn&&v.stage==='drawn'?'ablegen':'';
+  dis.appendChild(tc);dis.appendChild(el('div','',v.stage==='drawn'&&myTurn?'abwerfen':'Ablage'));ctr.appendChild(dis);
+  if(v.drawn!==null&&v.drawn!==undefined){const dr=el('div','pile drawn');dr.appendChild(cardEl({u:1,v:v.drawn},'mid'));
+    dr.appendChild(el('div','',v.players[v.current].name+(v.stage==='taken'?' nimmt':' zieht')));ctr.appendChild(dr);}
+  app.appendChild(ctr);
+
+  app.appendChild(el('div','status',statusText(v,me,myTurn)));
+  app.appendChild(el('div','msg',v.msg||''));
+
+  // Eigene Karten
+  const box=el('div','me'+(myTurn?' turn':''));
+  const nm=el('div','nm');nm.appendChild(el('span','',me.name+' (du)'+(v.endedBy===v.you?' 🏁':'')));
+  nm.appendChild(el('span','muted','sichtbar '+sumVisible(me)+' · Σ '+me.total));box.appendChild(nm);
+  const g=el('div','grid');
+  me.cards.forEach((c,idx)=>{const ce=cardEl(c,'big');
+    let can=false;
+    if(v.phase==='setup')can=!c.u&&!c.g&&me.cards.filter(k=>k.u).length<2;
+    else if(myTurn&&(v.stage==='drawn'||v.stage==='taken'))can=!c.g;
+    else if(myTurn&&v.stage==='mustFlip')can=!c.u&&!c.g;
+    if(can){ce.classList.add('click');ce.onclick=()=>{
+      const t=v.phase==='setup'||v.stage==='mustFlip'?'flip':'swap';send({type:t,idx});};}
+    g.appendChild(ce);});
+  box.appendChild(g);app.appendChild(box);
+
+  if(v.phase==='roundEnd'||v.phase==='gameOver'){
+    if(hideRound!==v.round+v.phase)renderRoundOverlay(v);
+    else{const rb=el('button','','Ergebnis anzeigen');rb.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9';
+      rb.onclick=()=>{hideRound=null;render();};app.appendChild(rb);}
+  }
+  else if(showScores)renderScores(v);
+}
+function sumVisible(p){return p.cards.reduce((s,c)=>s+(c.u?c.v:0),0);}
+function statusText(v,me,myTurn){
+  if(v.phase==='setup'){const n=me.cards.filter(k=>k.u).length;
+    return n<2?`Tippe ${2-n===2?'zwei':'noch eine'} deiner Karten an, um sie aufzudecken.`:'Warte, bis alle zwei Karten aufgedeckt haben …';}
+  if(v.phase!=='play')return '';
+  const last=v.endedBy!==null?'Letzte Runde! ':'';
+  if(!myTurn)return last+v.players[v.current].name+' ist dran …';
+  switch(v.stage){
+    case 'choose':return last+'Du bist dran: Ziehe vom Stapel oder nimm die Karte von der Ablage.';
+    case 'drawn':return 'Tausche die Karte gegen eine deiner Karten – oder tippe auf die Ablage zum Abwerfen.';
+    case 'taken':return 'Tausche die Karte gegen eine deiner Karten.';
+    case 'mustFlip':return 'Decke eine deiner verdeckten Karten auf.';
+  }
+  return '';
+}
+function scoreTable(v){
+  const t=el('table');const hr=el('tr');hr.appendChild(el('th','','Spieler'));
+  const rounds=v.players[0].rounds.length;
+  for(let r=0;r<rounds;r++)hr.appendChild(el('th','','R'+(r+1)));
+  hr.appendChild(el('th','','Σ'));t.appendChild(hr);
+  const min=Math.min(...v.players.map(p=>p.total));
+  v.players.forEach(p=>{const tr=el('tr');tr.appendChild(el('td',rounds&&p.total===min?'win':'',p.name));
+    p.rounds.forEach(s=>tr.appendChild(el('td','',String(s))));
+    tr.appendChild(el('td',rounds&&p.total===min?'win':'',String(p.total)));t.appendChild(tr);});
+  return t;
+}
+function renderScores(v){
+  const ov=el('div','ov');ov.onclick=e=>{if(e.target===ov){showScores=false;render();}};
+  const b=el('div','box');b.appendChild(el('h2','','Punktestand'));b.appendChild(scoreTable(v));
+  const c=el('button','sec','Schließen');c.style.marginTop='14px';c.onclick=()=>{showScores=false;render();};
+  b.appendChild(c);ov.appendChild(b);document.body.appendChild(ov);ov.classList.add('ovtmp');
+}
+function renderRoundOverlay(v){
+  const ov=el('div','ov');const b=el('div','box');
+  const over=v.phase==='gameOver';
+  if(over){const min=Math.min(...v.players.map(p=>p.total));
+    const w=v.players.filter(p=>p.total===min).map(p=>p.name).join(' & ');
+    b.appendChild(el('h2','win','🏆 '+w+' gewinnt!'));}
+  else b.appendChild(el('h2','',`Runde ${v.round} vorbei`));
+  const lr=v.lastRound;
+  if(lr){const ul=el('ul','plist');v.players.forEach((p,i)=>{const li=el('li');
+      li.appendChild(el('span','',p.name+(i===lr.ender?' 🏁':'')));
+      const s=el('span','',(lr.scores[i]>0?'+':'')+lr.scores[i]);
+      if(i===lr.ender&&lr.doubled)s.appendChild(el('span','dbl',' (verdoppelt)'));
+      li.appendChild(s);ul.appendChild(li);});b.appendChild(ul);}
+  b.appendChild(scoreTable(v));
+  const row=el('div','row');row.style.marginTop='14px';
+  if(isHost){const nb=el('button','',over?'Neues Spiel':'Nächste Runde');nb.onclick=()=>send({type:over?'restart':'next'});row.appendChild(nb);}
+  else row.appendChild(el('div','muted',over?'Warte, ob der Gastgeber ein neues Spiel startet …':'Warte auf den Gastgeber …'));
+  const hide=el('button','sec','Karten ansehen');hide.onclick=()=>{hideRound=v.round+v.phase;render();};row.appendChild(hide);
+  b.appendChild(row);ov.appendChild(b);app.appendChild(ov);
+}
+// Overlays, die am body hängen, bei jedem Render entfernen
+const _render=render;render=function(){document.querySelectorAll('.ovtmp').forEach(o=>o.remove());_render();};
+
+window.addEventListener('beforeunload',e=>{if(isHost&&G&&G.phase!=='lobby'){e.preventDefault();e.returnValue='';}});
+if(typeof Peer==='undefined'){startErr='Die Verbindungsbibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.';}
+render();
+</script>
+</body>
+</html>
