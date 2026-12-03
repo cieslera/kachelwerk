@@ -250,15 +250,97 @@ const Game = (() => {
     return 'Unbekannte Aktion.';
   }
 
+  /* ---------- Computergegner ---------- */
+  const BOT_NAMES=['Robo Rudi','Bit Berta','Chip Charly','Pixel Paula','Byte Bruno','Data Dora','Logik Lotte'];
+  function addBot(G){
+    if(G.phase!=='lobby')return 'Das Spiel läuft schon.';
+    if(G.players.length>=8)return 'Der Raum ist voll (max. 8 Spieler).';
+    const name=BOT_NAMES.find(n=>!G.players.some(p=>p.name===n))||('Computer '+G.players.length);
+    G.players.push({pid:'bot-'+Math.random().toString(36).slice(2,8),name,bot:true,online:true,cards:[],total:0,rounds:[]});
+    return null;
+  }
+  function removeBot(G,i){
+    if(G.phase==='lobby'&&G.players[i]&&G.players[i].bot)G.players.splice(i,1);
+  }
+  const EXP=760/150; // Durchschnittswert einer unbekannten Karte (≈5,07)
+  const isUp=k=>k.up&&!k.gone;
+  // geschätzte Punkte einer Spalte; ein offenes Paar zählt etwas weniger (Chance auf Dreier)
+  function colEst(col){
+    if(col.every(k=>k.gone))return 0;
+    if(col.every(isUp)&&col.every(k=>k.v===col[0].v))return 0;
+    let s=col.reduce((a,k)=>a+(k.gone?0:k.up?k.v:EXP),0);
+    const up=col.filter(isUp);
+    if(up.length===2&&up[0].v===up[1].v&&up[0].v>0)s-=1+up[0].v*0.4;
+    return s;
+  }
+  const cols=cards=>[0,1,2,3].map(c=>[c,c+4,c+8].map(i=>cards[i]));
+  const estTotal=cards=>cols(cards).reduce((a,col)=>a+colEst(col),0);
+  // genaue Punkte, wenn alle Karten bekannt sind
+  const exactTotal=cards=>cols(cards).reduce((a,col)=>a+((col.every(isUp)&&col.every(k=>k.v===col[0].v))?0:col.reduce((b,k)=>b+(k.gone?0:k.v),0)),0);
+  function botMove(G,pi){
+    const p=G.players[pi];
+    const hiddenIdx=p.cards.map((c,i)=>i).filter(i=>!p.cards[i].up&&!p.cards[i].gone);
+    if(G.phase==='setup'){
+      if(upCount(p)>=2)return null;
+      return {type:'flip',idx:hiddenIdx[Math.floor(Math.random()*hiddenIdx.length)]};
+    }
+    if(G.phase!=='play'||G.current!==pi)return null;
+    // Darf ich die Runde beenden, ohne Verdopplung zu riskieren?
+    const others=G.players.filter((q,i)=>i!==pi).map(q=>estTotal(q.cards));
+    const minOther=others.length?Math.min(...others):Infinity;
+    const okEnd=cards=>{const me=exactTotal(cards);return G.endedBy!==null||me<=0||me<minOther-1;};
+    const now=estTotal(p.cards);
+    function options(v){
+      const res=[];
+      p.cards.forEach((c,i)=>{if(c.gone)return;
+        const nc=p.cards.map((k,j)=>j===i?{v,up:true,gone:false}:k);
+        const ends=nc.every(k=>k.up||k.gone);
+        res.push({idx:i,gain:now-estTotal(nc),ok:!ends||okEnd(nc)});});
+      res.sort((a,b)=>b.gain-a.gain);
+      return res;
+    }
+    const bestOk=v=>options(v).find(o=>o.ok);
+    if(G.stage==='choose'){
+      const top=G.discard.length?G.discard[G.discard.length-1]:null;
+      if(top!==null){const b=bestOk(top);if(b&&b.gain>=3)return {type:'take'};}
+      return {type:'draw'};
+    }
+    if(G.stage==='taken'){const b=bestOk(G.drawn)||options(G.drawn)[0];return {type:'swap',idx:b.idx};}
+    if(G.stage==='drawn'){
+      const b=bestOk(G.drawn);
+      if(b&&b.gain>=1)return {type:'swap',idx:b.idx};
+      // Abwerfen und aufdecken – außer das letzte Aufdecken würde ungünstig die Runde beenden
+      if(hiddenIdx.length===1&&G.endedBy===null){
+        const nc=p.cards.map((k,j)=>j===hiddenIdx[0]?{v:Math.round(EXP),up:true,gone:false}:k);
+        if(!okEnd(nc)&&b)return {type:'swap',idx:b.idx};
+      }
+      return {type:'discard'};
+    }
+    if(G.stage==='mustFlip'){
+      // bevorzugt neben einem offenen Paar aufdecken (Chance auf Dreier-Spalte)
+      const pairCol=hiddenIdx.filter(i=>{const o=[i%4,i%4+4,i%4+8].filter(j=>j!==i).map(j=>p.cards[j]);
+        return o.every(isUp)&&o[0].v===o[1].v;});
+      const pool=pairCol.length?pairCol:hiddenIdx;
+      return {type:'flip',idx:pool[Math.floor(Math.random()*pool.length)]};
+    }
+    return null;
+  }
+  // Welcher Computergegner muss als Nächstes handeln? (-1 = keiner)
+  function botToAct(G){
+    if(G.phase==='setup')return G.players.findIndex(p=>p.bot&&upCount(p)<2);
+    if(G.phase==='play'&&G.players[G.current]&&G.players[G.current].bot)return G.current;
+    return -1;
+  }
+
   function viewFor(G,pi){
     const all=G.phase==='roundEnd'||G.phase==='gameOver';
     return {phase:G.phase,round:G.round,current:G.current,stage:G.stage,drawn:G.drawn,endedBy:G.endedBy,
       msg:G.msg,deckCount:G.deck.length,discardTop:G.discard.length?G.discard[G.discard.length-1]:null,
       lastRound:G.lastRound,you:pi,
-      players:G.players.map(q=>({name:q.name,online:q.online,total:q.total,rounds:q.rounds,
+      players:G.players.map(q=>({name:q.name,online:q.online,bot:!!q.bot,total:q.total,rounds:q.rounds,
         cards:q.cards.map(c=>c.gone?{g:1}:(c.up||all)?{u:1,v:c.v}:{})}))};
   }
-  return {create,join,leave,act,viewFor,visibleSum,_newDeck:newDeck};
+  return {create,join,leave,act,viewFor,visibleSum,addBot,removeBot,botMove,botToAct,_newDeck:newDeck};
 })();
 if(typeof module!=='undefined')module.exports=Game;
 </script>
@@ -273,6 +355,7 @@ function load(k){try{return localStorage.getItem(k)}catch(e){return null}}
 let pid=null;try{pid=sessionStorage.getItem('lus_pid')}catch(e){}
 if(!pid){pid=Math.random().toString(36).slice(2)+Date.now().toString(36);try{sessionStorage.setItem('lus_pid',pid)}catch(e){}}
 
+let solo=false,botTimer=null,quitArmed=false;
 let peer=null,isHost=false,G=null,conns=new Map(),hostConn=null,view=null,roomCode='',showScores=false,startErr='',hideRound=null;
 
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
@@ -292,8 +375,11 @@ function cardEl(c,size){
 function myName(){return (document.getElementById('name')?.value||load('lus_name')||'').trim().slice(0,16);}
 
 /* ---------- Netzwerk ---------- */
+function noPeer(){if(typeof Peer!=='undefined')return false;
+  startErr='Die Verbindungsbibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen. Gegen den Computer kannst du trotzdem spielen.';render();return true;}
 function createRoom(){
   const name=myName();if(!name){startErr='Bitte gib deinen Namen ein.';render();return;}
+  if(noPeer())return;
   store('lus_name',name);roomCode=genCode();startErr='Raum wird erstellt …';render();
   peer=new Peer(PREFIX+roomCode);
   peer.on('open',()=>{
@@ -329,12 +415,41 @@ function onConn(conn){
 }
 function publish(){
   view=Game.viewFor(G,0);render();
-  G.players.forEach((p,i)=>{if(i===0)return;const c=conns.get(p.pid);if(c&&c.open)c.send({t:'state',v:Game.viewFor(G,i)});});
+  G.players.forEach((p,i)=>{if(i===0||p.bot)return;const c=conns.get(p.pid);if(c&&c.open)c.send({t:'state',v:Game.viewFor(G,i)});});
+  scheduleBots();
+}
+/* ---------- Computergegner (laufen beim Gastgeber) ---------- */
+function scheduleBots(){
+  clearTimeout(botTimer);botTimer=null;
+  if(!isHost||!G)return;
+  const bi=Game.botToAct(G);if(bi<0)return;
+  const delay=G.phase==='setup'?450:(G.stage==='choose'?1000:1200);
+  botTimer=setTimeout(()=>{
+    botTimer=null;if(Game.botToAct(G)!==bi)return;
+    const a=Game.botMove(G,bi);const err=a?Game.act(G,bi,a):'keine Aktion';
+    if(err){console.warn('Computerzug abgelehnt:',err,a);
+      // Notfall: irgendeinen gültigen Zug machen, damit das Spiel nicht hängt
+      const p=G.players[bi];const i=p.cards.findIndex(c=>!c.gone&&(G.stage!=='mustFlip'||!c.up));
+      if(G.stage==='choose')Game.act(G,bi,{type:'draw'});else Game.act(G,bi,{type:G.stage==='mustFlip'?'flip':'swap',idx:i});}
+    publish();
+  },delay);
+}
+function startSolo(n){
+  const name=myName()||'Du';store('lus_name',name);
+  if(peer){try{peer.destroy()}catch(e){}peer=null;}
+  solo=true;isHost=true;roomCode='';startErr='';hideRound=null;showScores=false;
+  G=Game.create();Game.join(G,pid,name);
+  for(let i=0;i<n;i++)Game.addBot(G);
+  Game.act(G,0,{type:'start'});publish();
+}
+function quitSolo(){
+  clearTimeout(botTimer);botTimer=null;solo=false;isHost=false;G=null;view=null;quitArmed=false;render();
 }
 function joinRoom(){
   const name=myName();if(!name){startErr='Bitte gib deinen Namen ein.';render();return;}
   const code=(document.getElementById('code')?.value||roomCode||'').trim().toUpperCase();
   if(code.length<4){startErr='Bitte gib den Raumcode ein.';render();return;}
+  if(noPeer())return;
   store('lus_name',name);roomCode=code;startErr='Verbinde …';render();
   if(peer){try{peer.destroy()}catch(e){}}
   peer=new Peer();
@@ -392,6 +507,12 @@ function renderStart(){
     jb.className='sec';}
   box.appendChild(el('div','err',startErr));
   app.appendChild(box);
+  const sb=el('div','box');
+  sb.appendChild(el('div','',"Allein spielen – gegen den Computer")).style.fontWeight='600';
+  sb.appendChild(el('div','muted','Wähle, gegen wie viele Computergegner du spielen willst. Klappt auch ohne Internet.')).style.margin='4px 0 10px';
+  const r2=el('div','row');
+  [1,2,3,4].forEach(k=>{const b=el('button','sec','🤖 '+k);b.style.cssText='min-width:0;padding:12px 6px';b.onclick=()=>startSolo(k);r2.appendChild(b);});
+  sb.appendChild(r2);app.appendChild(sb);
   app.appendChild(rulesBox());
 }
 function rulesBox(){
@@ -405,7 +526,8 @@ function rulesBox(){
     'Drei gleiche offene Karten in einer Spalte fliegen raus.',
     'Hat jemand alle Karten offen, ist jeder andere noch einmal dran. Dann wird gezählt.',
     'Wer die Runde beendet hat, aber nicht allein die wenigsten Punkte hat, bekommt seine Punkte doppelt (wenn sie positiv sind).',
-    'Erreicht jemand 100 Punkte, ist Schluss – die niedrigste Gesamtpunktzahl gewinnt.'
+    'Erreicht jemand 100 Punkte, ist Schluss – die niedrigste Gesamtpunktzahl gewinnt.',
+    'Allein spielen: Unten auf der Startseite die Zahl der Computergegner wählen. Im Online-Raum kann der Gastgeber auch Computergegner dazunehmen.'
   ].forEach(t=>ul.appendChild(el('li','',t)));
   d.appendChild(ul);return d;
 }
@@ -416,10 +538,15 @@ function renderLobby(){
   box.appendChild(el('div','code',roomCode));
   const sb=el('button','sec','Einladungslink teilen');sb.style.width='100%';sb.onclick=shareLink;box.appendChild(sb);
   const ul=el('ul','plist');
-  view.players.forEach((p,i)=>{const li=el('li');li.appendChild(el('span','',p.name+(i===view.you?' (du)':'')));
-    li.appendChild(el('span','muted',i===0?'Gastgeber':(p.online?'bereit':'offline')));ul.appendChild(li);});
+  view.players.forEach((p,i)=>{const li=el('li');li.appendChild(el('span','',(p.bot?'🤖 ':'')+p.name+(i===view.you?' (du)':'')));
+    const st=el('span','muted',i===0?'Gastgeber':p.bot?'Computer':(p.online?'bereit':'offline'));
+    if(p.bot&&isHost){const x=el('button','sec','✕');x.title='Computergegner entfernen';x.style.cssText='padding:2px 10px;margin-left:8px;font-size:13px';
+      x.onclick=()=>{Game.removeBot(G,i);publish();};st.appendChild(x);}
+    li.appendChild(st);ul.appendChild(li);});
   box.appendChild(el('div','muted',`${view.players.length} von 8 Spielern`)).style.marginTop='14px';
   box.appendChild(ul);
+  if(isHost&&view.players.length<8){const ab=el('button','sec','+ Computergegner');ab.style.cssText='width:100%;margin-bottom:10px';
+    ab.onclick=()=>{const e=Game.addBot(G);if(e)toast(e);publish();};box.appendChild(ab);}
   if(isHost){const b=el('button','','Spiel starten');b.style.width='100%';b.disabled=view.players.length<2;
     b.onclick=()=>send({type:'start'});box.appendChild(b);
     if(view.players.length<2)box.appendChild(el('div','muted','Warte auf mindestens einen Mitspieler …')).style.marginTop='8px';}
@@ -433,8 +560,13 @@ function renderTable(){
   const v=view,me=v.players[v.you],myTurn=v.phase==='play'&&v.current===v.you;
   // Kopfzeile
   const top=el('div','topbar');
-  top.appendChild(el('div','',`Runde ${v.round} · Raum ${roomCode}`));
-  const sc=el('button','sec','Punkte');sc.onclick=()=>{showScores=true;render();};top.appendChild(sc);
+  top.appendChild(el('div','',solo?`Runde ${v.round} · gegen Computer`:`Runde ${v.round} · Raum ${roomCode}`));
+  const tb=el('div');tb.style.cssText='display:flex;gap:6px';
+  const sc=el('button','sec','Punkte');sc.onclick=()=>{showScores=true;render();};tb.appendChild(sc);
+  if(solo){const q=el('button','sec',quitArmed?'Wirklich beenden?':'Beenden');
+    q.onclick=()=>{if(quitArmed||v.phase==='gameOver'){quitSolo();return;}
+      quitArmed=true;render();setTimeout(()=>{if(quitArmed){quitArmed=false;render();}},3000);};tb.appendChild(q);}
+  top.appendChild(tb);
   app.appendChild(top);
   if(v.lost){const e=el('div','box');e.appendChild(el('div','err','Verbindung zum Gastgeber verloren.'));
     const rb=el('button','','Neu verbinden');rb.onclick=joinRoom;e.appendChild(rb);app.appendChild(e);}
@@ -444,7 +576,7 @@ function renderTable(){
   v.players.forEach((p,i)=>{if(i===v.you)return;
     const o=el('div','opp'+(v.phase==='play'&&v.current===i?' turn':''));
     const nm=el('div','nm');const s1=el('span');const dot=el('span','dot'+(p.online?'':' off'));s1.appendChild(dot);
-    s1.appendChild(document.createTextNode(p.name));nm.appendChild(s1);
+    s1.appendChild(document.createTextNode((p.bot?'🤖 ':'')+p.name));nm.appendChild(s1);
     if(v.endedBy===i)nm.appendChild(el('span','','🏁'));o.appendChild(nm);
     const g=el('div','grid');p.cards.forEach(c=>g.appendChild(cardEl(c,'mini')));o.appendChild(g);
     const sub=el('div','sub');sub.appendChild(el('span','','sichtbar '+sumVisible(p)));sub.appendChild(el('span','','Σ '+p.total));
@@ -527,7 +659,7 @@ function renderRoundOverlay(v){
   const over=v.phase==='gameOver';
   if(over){const min=Math.min(...v.players.map(p=>p.total));
     const w=v.players.filter(p=>p.total===min).map(p=>p.name).join(' & ');
-    b.appendChild(el('h2','win','🏆 '+w+' gewinnt!'));}
+    b.appendChild(el('h2','win','🏆 '+w+(w.includes(' & ')?' gewinnen!':' gewinnt!')));}
   else b.appendChild(el('h2','',`Runde ${v.round} vorbei`));
   const lr=v.lastRound;
   if(lr){const ul=el('ul','plist');v.players.forEach((p,i)=>{const li=el('li');
@@ -539,14 +671,14 @@ function renderRoundOverlay(v){
   const row=el('div','row');row.style.marginTop='14px';
   if(isHost){const nb=el('button','',over?'Neues Spiel':'Nächste Runde');nb.onclick=()=>send({type:over?'restart':'next'});row.appendChild(nb);}
   else row.appendChild(el('div','muted',over?'Warte, ob der Gastgeber ein neues Spiel startet …':'Warte auf den Gastgeber …'));
+  if(solo&&over){const zs=el('button','sec','Zum Start');zs.onclick=quitSolo;row.appendChild(zs);}
   const hide=el('button','sec','Karten ansehen');hide.onclick=()=>{hideRound=v.round+v.phase;render();};row.appendChild(hide);
   b.appendChild(row);ov.appendChild(b);app.appendChild(ov);
 }
 // Overlays, die am body hängen, bei jedem Render entfernen
 const _render=render;render=function(){document.querySelectorAll('.ovtmp').forEach(o=>o.remove());_render();};
 
-window.addEventListener('beforeunload',e=>{if(isHost&&G&&G.phase!=='lobby'){e.preventDefault();e.returnValue='';}});
-if(typeof Peer==='undefined'){startErr='Die Verbindungsbibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.';}
+window.addEventListener('beforeunload',e=>{if(isHost&&!solo&&G&&G.phase!=='lobby'){e.preventDefault();e.returnValue='';}});
 render();
 </script>
 </body>
