@@ -47,12 +47,7 @@ h1 small{display:block;font-family:var(--body);font-weight:400;font-size:.78rem;
 .num.best{color:var(--muted);font-size:1.25rem}
 .boardwrap{position:relative}
 #board{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));grid-template-rows:repeat(9,minmax(0,1fr));gap:1.5px;padding:2px;background:var(--line);
-  border-radius:4px;touch-action:none;aspect-ratio:1;max-width:100%;position:relative;box-shadow:0 0 0 2px var(--blk)}
-/* Kräftige Linien zwischen den 3×3-Blöcken: liegen über den Fugen, ändern das Raster nicht.
-   Fugenmitte nach Spalte 3 = Innenabstand 2px + 3 Raster − halbe Fuge; 3 Raster = (100% − 2.5px)/3 */
-#board::before,#board::after{content:"";position:absolute;pointer-events:none;z-index:3;box-sizing:border-box;border:0 solid var(--blk)}
-#board::before{top:0;bottom:0;left:calc((100% - 2.5px)/3 - .25px);width:calc((100% - 2.5px)/3 + 3px);border-left-width:3px;border-right-width:3px}
-#board::after{left:0;right:0;top:calc((100% - 2.5px)/3 - .25px);height:calc((100% - 2.5px)/3 + 3px);border-top-width:3px;border-bottom-width:3px}
+  border-radius:4px;touch-action:none;aspect-ratio:1;max-width:100%;box-shadow:0 0 0 2px var(--blk)}
 .c{aspect-ratio:1;min-width:0;border-radius:1.5px;background:var(--cell);position:relative}
 .c.alt{background:var(--cell2)}
 .c.br{margin-right:2px}.c.bb{margin-bottom:2px}
